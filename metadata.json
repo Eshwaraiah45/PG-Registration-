@@ -1,0 +1,6 @@
+{
+  "name": "Royal PG – Boys & Girls PG Management",
+  "description": "Complete Boys and Girls PG accommodation management platform with role-based Owner and Student portals, room inventory, automated monthly rent ledger, Razorpay online payments, rent reminders, complaints, and PDF/Excel analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

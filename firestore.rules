@@ -1,0 +1,620 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Phase 3: Hardened Global Primitives
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'reddytest39@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'mobile', 'role', 'gender', 'photoUrl', 'studentId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'mobile', 'role', 'gender', 'photoUrl', 'studentId', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20 && data.mobile.matches('^[0-9+\\-() ]{10,20}$') &&
+        data.role is string && data.role.size() <= 20 && data.role in ['owner', 'student'] &&
+        data.gender is string && data.gender.size() <= 20 && data.gender in ['Boys', 'Girls', 'Other'] &&
+        data.photoUrl is string && data.photoUrl.size() <= 500 &&
+        data.studentId is string && data.studentId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPgSettings(data) {
+      return data.keys().hasAll([
+          'id', 'pgName', 'ownerName', 'ownerMobile', 'ownerEmail', 'upiId',
+          'totalRoomsTarget', 'boysRoomsTarget', 'girlsRoomsTarget', 'defaultDueDay',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'pgName', 'ownerName', 'ownerMobile', 'ownerEmail', 'upiId',
+          'totalRoomsTarget', 'boysRoomsTarget', 'girlsRoomsTarget', 'defaultDueDay',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.pgName is string && data.pgName.size() >= 2 && data.pgName.size() <= 100 &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
+        data.ownerMobile is string && data.ownerMobile.size() >= 10 && data.ownerMobile.size() <= 20 &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 160 &&
+        data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100 &&
+        data.totalRoomsTarget is number && data.totalRoomsTarget >= 1 && data.totalRoomsTarget <= 500 &&
+        data.boysRoomsTarget is number && data.boysRoomsTarget >= 0 && data.boysRoomsTarget <= 500 &&
+        data.girlsRoomsTarget is number && data.girlsRoomsTarget >= 0 && data.girlsRoomsTarget <= 500 &&
+        data.totalRoomsTarget == data.boysRoomsTarget + data.girlsRoomsTarget &&
+        data.defaultDueDay is number && data.defaultDueDay >= 1 && data.defaultDueDay <= 28 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data) {
+      return data.keys().hasAll([
+          'id', 'roomNumber', 'floorNumber', 'category', 'bedCapacity',
+          'occupiedBeds', 'availableBeds', 'monthlyRent', 'status',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roomNumber', 'floorNumber', 'category', 'bedCapacity',
+          'occupiedBeds', 'availableBeds', 'monthlyRent', 'status',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.floorNumber is number && data.floorNumber >= 0 && data.floorNumber <= 50 &&
+        data.category is string && data.category.size() <= 10 && data.category in ['Boys', 'Girls'] &&
+        data.bedCapacity is number && data.bedCapacity >= 1 && data.bedCapacity <= 12 &&
+        data.occupiedBeds is number && data.occupiedBeds >= 0 && data.occupiedBeds <= data.bedCapacity &&
+        data.availableBeds is number && data.availableBeds == data.bedCapacity - data.occupiedBeds &&
+        data.monthlyRent is number && data.monthlyRent >= 500 && data.monthlyRent <= 200000 &&
+        data.status is string && data.status.size() <= 20 && data.status in ['Available', 'Full', 'Maintenance'] &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'fullName', 'mobile', 'email', 'photoUrl', 'gender',
+          'roomId', 'roomNumber', 'bedNumber', 'joiningDate', 'monthlyRent',
+          'advanceAmount', 'rentDueDate', 'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'fullName', 'mobile', 'email', 'photoUrl', 'gender',
+          'roomId', 'roomNumber', 'bedNumber', 'joiningDate', 'monthlyRent',
+          'advanceAmount', 'rentDueDate', 'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.mobile is string && data.mobile.size() >= 10 && data.mobile.size() <= 20 && data.mobile.matches('^[0-9+\\-() ]{10,20}$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.photoUrl is string && data.photoUrl.size() <= 500 &&
+        data.gender is string && data.gender.size() <= 10 && data.gender in ['Boys', 'Girls'] &&
+        data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.bedNumber is string && data.bedNumber.size() >= 1 && data.bedNumber.size() <= 20 &&
+        data.joiningDate is string && data.joiningDate.size() >= 8 && data.joiningDate.size() <= 25 &&
+        data.monthlyRent is number && data.monthlyRent >= 500 && data.monthlyRent <= 200000 &&
+        data.advanceAmount is number && data.advanceAmount >= 0 && data.advanceAmount <= 500000 &&
+        data.rentDueDate is string && data.rentDueDate.size() >= 1 && data.rentDueDate.size() <= 25 &&
+        data.status is string && data.status.size() <= 20 && data.status in ['Active', 'Notice Period', 'Vacated'] &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'userId', 'studentName', 'roomId', 'roomNumber',
+          'bedNumber', 'category', 'joiningDate', 'monthlyRent', 'advancePaid',
+          'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'userId', 'studentName', 'roomId', 'roomNumber',
+          'bedNumber', 'category', 'joiningDate', 'monthlyRent', 'advancePaid',
+          'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.roomId is string && data.roomId.size() >= 1 && data.roomId.size() <= 128 && data.roomId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.bedNumber is string && data.bedNumber.size() >= 1 && data.bedNumber.size() <= 20 &&
+        data.category is string && data.category.size() <= 10 && data.category in ['Boys', 'Girls'] &&
+        data.joiningDate is string && data.joiningDate.size() >= 8 && data.joiningDate.size() <= 25 &&
+        data.monthlyRent is number && data.monthlyRent >= 500 && data.monthlyRent <= 200000 &&
+        data.advancePaid is number && data.advancePaid >= 0 && data.advancePaid <= 500000 &&
+        data.status is string && data.status.size() <= 20 && data.status in ['Confirmed', 'Pending', 'Cancelled'] &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMonthlyRent(data) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'gender',
+          'paymentMonth', 'monthLabel', 'dueDate', 'monthlyRent', 'amountPaid',
+          'remainingBalance', 'paymentStatus', 'lastPaymentDate', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'gender',
+          'paymentMonth', 'monthLabel', 'dueDate', 'monthlyRent', 'amountPaid',
+          'remainingBalance', 'paymentStatus', 'lastPaymentDate', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.gender is string && data.gender.size() <= 10 && data.gender in ['Boys', 'Girls'] &&
+        data.paymentMonth is string && data.paymentMonth.size() == 7 && data.paymentMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.monthLabel is string && data.monthLabel.size() >= 3 && data.monthLabel.size() <= 40 &&
+        data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 25 &&
+        data.monthlyRent is number && data.monthlyRent >= 500 && data.monthlyRent <= 200000 &&
+        data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= data.monthlyRent &&
+        data.remainingBalance is number && data.remainingBalance == data.monthlyRent - data.amountPaid &&
+        data.paymentStatus is string && data.paymentStatus.size() <= 20 && data.paymentStatus in ['Paid', 'Partially Paid', 'Pending'] &&
+        data.lastPaymentDate is string && data.lastPaymentDate.size() <= 30 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'id', 'rentId', 'studentId', 'userId', 'studentName', 'roomNumber',
+          'paymentMonth', 'amount', 'paymentMethod', 'gatewayProvider',
+          'transactionId', 'gatewayOrderId', 'gatewaySignature', 'status',
+          'paymentDate', 'receiptNumber', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'rentId', 'studentId', 'userId', 'studentName', 'roomNumber',
+          'paymentMonth', 'amount', 'paymentMethod', 'gatewayProvider',
+          'transactionId', 'gatewayOrderId', 'gatewaySignature', 'status',
+          'paymentDate', 'receiptNumber', 'recordedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.rentId is string && data.rentId.size() >= 1 && data.rentId.size() <= 128 && data.rentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.paymentMonth is string && data.paymentMonth.size() == 7 && data.paymentMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.amount is number && data.amount > 0 && data.amount <= 200000 &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 25 && data.paymentMethod in ['UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Cash'] &&
+        data.gatewayProvider is string && data.gatewayProvider.size() <= 30 && data.gatewayProvider in ['Razorpay', 'Owner Cash Desk'] &&
+        data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 100 &&
+        data.gatewayOrderId is string && data.gatewayOrderId.size() <= 100 &&
+        data.gatewaySignature is string && data.gatewaySignature.size() <= 256 &&
+        data.status is string && data.status.size() <= 20 && data.status in ['Success', 'Failed', 'Pending'] &&
+        data.paymentDate is string && data.paymentDate.size() >= 8 && data.paymentDate.size() <= 35 &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 4 && data.receiptNumber.size() <= 50 &&
+        data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128 && data.recordedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'title',
+          'category', 'description', 'photoUrl', 'complaintDate', 'status',
+          'ownerResolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'title',
+          'category', 'description', 'photoUrl', 'complaintDate', 'status',
+          'ownerResolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.category is string && data.category.size() <= 30 && data.category in [
+          'Plumbing & Water', 'Electrical & AC', 'Wi-Fi & Internet',
+          'Food & Mess', 'Housekeeping', 'Security & Other'
+        ] &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+        data.photoUrl is string && data.photoUrl.size() <= 500 &&
+        data.complaintDate is string && data.complaintDate.size() >= 8 && data.complaintDate.size() <= 30 &&
+        data.status is string && data.status.size() <= 20 && data.status in ['Open', 'In Progress', 'Resolved'] &&
+        data.ownerResolutionNote is string && data.ownerResolutionNote.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'type',
+          'title', 'message', 'paymentMonth', 'isRead', 'sentBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentId', 'userId', 'studentName', 'roomNumber', 'type',
+          'title', 'message', 'paymentMonth', 'isRead', 'sentBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 100 &&
+        data.roomNumber is string && data.roomNumber.size() >= 1 && data.roomNumber.size() <= 20 &&
+        data.type is string && data.type.size() <= 30 && data.type in [
+          'Before Due Date', 'On Due Date', 'Overdue Alert',
+          'Payment Confirmation', 'Complaint Update'
+        ] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 600 &&
+        data.paymentMonth is string && data.paymentMonth.size() <= 20 &&
+        data.isRead is bool &&
+        data.sentBy is string && data.sentBy.size() >= 1 && data.sentBy.size() <= 128 && data.sentBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'category', 'amount', 'expenseDate', 'expenseMonth',
+          'paymentMethod', 'vendorName', 'receiptNumber', 'notes', 'recordedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'amount', 'expenseDate', 'expenseMonth',
+          'paymentMethod', 'vendorName', 'receiptNumber', 'notes', 'recordedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.category is string && data.category in [
+          'Electricity Bill', 'Water & Tanker', 'Wi-Fi & Internet', 'Staff Salary',
+          'Property Maintenance', 'Groceries & Mess', 'Security & CCTV', 'Other Operating Cost'
+        ] &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.expenseDate is string && data.expenseDate.size() >= 8 && data.expenseDate.size() <= 25 &&
+        data.expenseMonth is string && data.expenseMonth.size() == 7 && data.expenseMonth.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.paymentMethod is string && data.paymentMethod in ['UPI', 'Bank Transfer', 'Cash', 'Credit Card', 'Cheque'] &&
+        data.vendorName is string && data.vendorName.size() <= 100 &&
+        data.receiptNumber is string && data.receiptNumber.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 128 && data.recordedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks
+    // =========================================================================
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().role == 'student' || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'gender', 'photoUrl', 'studentId', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'mobile', 'role', 'gender', 'photoUrl', 'studentId', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /pg_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn() && existing().id == 'default';
+      allow create: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidPgSettings(incoming()) &&
+        incoming().id == settingId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(settingId) &&
+        isValidPgSettings(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'pgName', 'ownerName', 'ownerMobile', 'ownerEmail', 'upiId',
+          'totalRoomsTarget', 'boysRoomsTarget', 'girlsRoomsTarget',
+          'defaultDueDay', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && existing().category in ['Boys', 'Girls'];
+      allow create: if isAdmin() &&
+        isValidId(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().id == roomId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'roomNumber', 'floorNumber', 'category', 'bedCapacity',
+          'occupiedBeds', 'availableBeds', 'monthlyRent', 'status', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(roomId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isSignedIn() && isValidId(studentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().id == studentId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/rooms/$(incoming().roomId));
+      allow update: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (request.auth.uid == existing().userId &&
+            incoming().userId == existing().userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'photoUrl', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'fullName', 'mobile', 'email', 'photoUrl', 'gender',
+              'roomId', 'roomNumber', 'bedNumber', 'joiningDate', 'monthlyRent',
+              'advanceAmount', 'rentDueDate', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().id == bookingId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/rooms/$(incoming().roomId)) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isAdmin() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentId == existing().studentId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'userId', 'studentName', 'roomId', 'roomNumber', 'bedNumber',
+          'category', 'joiningDate', 'monthlyRent', 'advancePaid', 'status', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    match /monthly_rent/{rentId} {
+      allow get: if isSignedIn() && isValidId(rentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(rentId) &&
+        isValidMonthlyRent(incoming()) &&
+        incoming().id == rentId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isVerifiedUser() &&
+        isValidId(rentId) &&
+        isValidMonthlyRent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentId == existing().studentId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (request.auth.uid == existing().userId &&
+            incoming().userId == existing().userId &&
+            existing().paymentStatus != 'Paid' &&
+            incoming().monthlyRent == existing().monthlyRent &&
+            incoming().amountPaid > existing().amountPaid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'remainingBalance', 'paymentStatus', 'lastPaymentDate', 'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userId', 'studentName', 'roomNumber', 'dueDate', 'monthlyRent',
+              'amountPaid', 'remainingBalance', 'paymentStatus', 'lastPaymentDate', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(rentId);
+    }
+
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().id == paymentId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().userId == request.auth.uid || isAdmin()) &&
+        exists(/databases/$(database)/documents/monthly_rent/$(incoming().rentId)) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isAdmin() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().rentId == existing().rentId &&
+        incoming().studentId == existing().studentId &&
+        incoming().userId == existing().userId &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'Success' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'transactionId', 'gatewaySignature', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isSignedIn() && isValidId(complaintId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().id == complaintId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().userId == request.auth.uid || isAdmin()) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isVerifiedUser() &&
+        isValidId(complaintId) &&
+        isValidComplaint(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentId == existing().studentId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (request.auth.uid == existing().userId &&
+            existing().status != 'Resolved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'photoUrl', 'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'ownerResolutionNote', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(complaintId);
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == notificationId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().userId == request.auth.uid || isAdmin()) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().studentId == existing().studentId &&
+        incoming().userId == existing().userId &&
+        incoming().sentBy == existing().sentBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (request.auth.uid == existing().userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'title', 'message', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && isAdmin();
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().id == expenseId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(expenseId) &&
+        isValidExpense(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().recordedBy == existing().recordedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'amount', 'expenseDate', 'expenseMonth',
+          'paymentMethod', 'vendorName', 'receiptNumber', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(expenseId);
+    }
+  }
+}
