@@ -68,7 +68,7 @@ jobs:
       - name: Create temporary debug keystore
         run: |
           if [ ! -f ./debug.keystore ]; then
-            keytool -genkeypair -v \
+            keytool -genkeypair \
               -keystore ./debug.keystore \
               -storepass android \
               -alias androiddebugkey \
@@ -148,6 +148,16 @@ jobs:
 
           RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
+          NOTES_FILE="$(mktemp)"
+          printf '%s\n' \
+            "This is an automatically generated debug APK." \
+            "- Built by GitHub Actions" \
+            "- Run Number: ${GITHUB_RUN_NUMBER}" \
+            "- Run Attempt: ${GITHUB_RUN_ATTEMPT}" \
+            "- Source Commit SHA: ${GITHUB_SHA}" \
+            "- Intended for testing only" \
+            "- Not a Play Store production release" \
+            "- Signed only with a temporary debug keystore" > "$NOTES_FILE"
 
           gh release create "$RELEASE_TAG" \
             "$ASSET_PATH" \
@@ -155,14 +165,7 @@ jobs:
             --title "$RELEASE_TITLE" \
             --target "$GITHUB_SHA" \
             --latest \
-            --notes "This is an automatically generated debug APK.
-- Built by GitHub Actions
-- Run Number: ${GITHUB_RUN_NUMBER}
-- Run Attempt: ${GITHUB_RUN_ATTEMPT}
-- Source Commit SHA: ${GITHUB_SHA}
-- Intended for testing only
-- Not a Play Store production release
-- Signed only with a temporary debug keystore"
+            --notes-file "$NOTES_FILE"
 
       - name: Report APK download result
         if: always()

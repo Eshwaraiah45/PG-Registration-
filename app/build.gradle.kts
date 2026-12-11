@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "com.royalpg.app"
     compileSdk = 36
+    enableKotlin = false
 
     defaultConfig {
         applicationId = "com.royalpg.app"
