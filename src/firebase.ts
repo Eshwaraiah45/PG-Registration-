@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
@@ -339,7 +340,11 @@ export const initAuth = (
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string | null } | null> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, basicGoogleProvider);
+    const result = await signInWithPopup(
+      auth,
+      basicGoogleProvider,
+      browserPopupRedirectResolver
+    );
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (credential?.accessToken) {
       cachedAccessToken = credential.accessToken;
@@ -359,7 +364,11 @@ export const connectGoogleWorkspace = async (): Promise<{
 } | null> => {
   try {
     isSigningIn = true;
-    const result = await signInWithPopup(auth, workspaceGoogleProvider);
+    const result = await signInWithPopup(
+      auth,
+      workspaceGoogleProvider,
+      browserPopupRedirectResolver
+    );
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Failed to retrieve Google Workspace OAuth access token.');

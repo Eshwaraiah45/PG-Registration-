@@ -180,7 +180,18 @@ export default function App() {
         setAuthReady(true);
       }
     );
-    return unsubscribe;
+    const handleWebViewGoogleBlocked = () => {
+      setAuthLoading(false);
+      setAuthError(
+        'Google Sign-In was blocked by Google’s embedded browser security policy on this Android WebView. Please sign in or create your account above using your Email or Mobile Number and Password.'
+      );
+    };
+    window.addEventListener('royalpg-google-webview-blocked', handleWebViewGoogleBlocked);
+
+    return () => {
+      window.removeEventListener('royalpg-google-webview-blocked', handleWebViewGoogleBlocked);
+      unsubscribe();
+    };
   }, []);
 
   // 2. Attach Reactive Data Store & Live Firestore Listeners
@@ -340,9 +351,24 @@ export default function App() {
         await bootstrapAuthenticatedSession(fbSession);
       }
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google Sign-In was cancelled or blocked by popup rules.'
-      );
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      if (rawMessage.includes('auth/popup-closed-by-user')) {
+        setAuthError(
+          'Google Sign-In window was closed before completing login. Please try again or sign in with your Email / Mobile Number above.'
+        );
+      } else if (rawMessage.includes('auth/unauthorized-domain') || rawMessage.includes('auth/bad-request')) {
+        setAuthError(
+          'This domain is not authorized for Google Sign-In. Please sign in with your Email / Mobile Number above.'
+        );
+      } else if (rawMessage.includes('auth/popup-blocked')) {
+        setAuthError(
+          'Sign-In popup was blocked. Please allow popups or sign in with your Email / Mobile Number above.'
+        );
+      } else {
+        setAuthError(
+          rawMessage || 'Google Sign-In was cancelled or blocked by popup rules.'
+        );
+      }
     } finally {
       setAuthLoading(false);
     }
