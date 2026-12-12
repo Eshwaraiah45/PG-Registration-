@@ -813,6 +813,94 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "PG operating expense entry (electricity, water, internet, salaries, maintenance, groceries, security) managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Electricity Bill",
+            "Water & Tanker",
+            "Wi-Fi & Internet",
+            "Staff Salary",
+            "Property Maintenance",
+            "Groceries & Mess",
+            "Security & CCTV",
+            "Other Operating Cost"
+          ]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "expenseDate": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 25
+        },
+        "expenseMonth": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-[0-9]{2}$"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["UPI", "Bank Transfer", "Cash", "Credit Card", "Cheque"]
+        },
+        "vendorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "receiptNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "recordedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "category",
+        "amount",
+        "expenseDate",
+        "expenseMonth",
+        "paymentMethod",
+        "vendorName",
+        "receiptNumber",
+        "notes",
+        "recordedBy",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -855,6 +943,10 @@
     "/notifications/{notificationId}": {
       "schema": "Notification",
       "description": "Rent reminders and payment/complaint notifications."
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "PG operating expenses managed exclusively by admins."
     }
   }
 }
